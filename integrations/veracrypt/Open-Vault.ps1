@@ -172,6 +172,10 @@ try {
         }
         $null = Wait-ForMountedVolume $state.letter $volume $false
         Remove-Item -LiteralPath $stateFile
+        if ($mutexOwned) {
+            $operationMutex.ReleaseMutex()
+            $mutexOwned = $false
+        }
         [Windows.Forms.MessageBox]::Show('The vault is locked.', $title, 'OK', 'Information') | Out-Null
         exit 0
     }
@@ -198,6 +202,10 @@ try {
     @{ volume = $volume; letter = $letter; serial = $disk.VolumeSerialNumber } |
         ConvertTo-Json | Set-Content -LiteralPath $stateFile -Encoding UTF8
 } catch {
+    if ($mutexOwned) {
+        $operationMutex.ReleaseMutex()
+        $mutexOwned = $false
+    }
     [Windows.Forms.MessageBox]::Show($_.Exception.Message, $title, 'OK', 'Error') | Out-Null
     exit 1
 } finally {
