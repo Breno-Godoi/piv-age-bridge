@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "key_envelope": "vault-key.age",
+  "identities": [
+    "identities/identity-1.txt",
+    "identities/identity-2.txt",
+    "identities/identity-3.txt"
+  ],
+  "volume": "capsule.hc",
+  "veracrypt": "tools/windows/VeraCrypt.exe",
+  "plugin": "tools/windows/age-plugin-yubikey.exe"
+}
