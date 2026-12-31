@@ -17,6 +17,14 @@ The prototype was exercised on Windows 11 x64 with stock VeraCrypt 1.26.31, the 
 
 These checks establish interoperability with one Windows environment. A larger volume, a different internal filesystem, or a different operating system needs its own functional checks.
 
+### Drive appearance
+
+The Windows launcher displayed the configured `PIV VAULT` label in Explorer. The portable ICO and icon-only `autorun.inf` were created inside the test volume, but Explorer continued to show its generic drive icon after refresh and remount. This is consistent with the [reported VeraCrypt icon limitation](https://github.com/veracrypt/VeraCrypt/issues/1654); custom drive-icon display is not verified as working in this environment.
+
+Reapplying the appearance to an already mounted volume returned success after fixing replacement of the launcher's own hidden/system files. Unchanged icon files are skipped, and owned files have those attributes restored after an update. Unrelated appearance files are preserved. The sample-file hashes remained unchanged. No drive-icon registry settings or global icon-cache changes were used.
+
+The launcher explicitly requests normal VeraCrypt window visibility so its native authentication dialogs can appear when started from the hidden PowerShell launcher.
+
 ## Automated builds and tests
 
 The [initial implementation run](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/52877013120) passed on fresh Windows and Ubuntu runners for commit `80a3b4e`. The [launcher completion update](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/52877356980) also passed both jobs for commit `efc099b`.

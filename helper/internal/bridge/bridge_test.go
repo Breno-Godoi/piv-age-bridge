@@ -77,7 +77,7 @@ func TestConfigAcceptsGenericConsumerWithoutVeraCrypt(t *testing.T) {
 }
 
 func TestOptionalConsumerPathsRemainConfined(t *testing.T) {
-	for _, field := range []string{"volume", "veracrypt"} {
+	for _, field := range []string{"volume", "volume_icon", "veracrypt"} {
 		t.Run(field, func(t *testing.T) {
 			directory := t.TempDir()
 			contents := `{"schema_version":1,"key_envelope":"vault-key.age","identities":["identity-1.txt"],"` + field + `":"../outside"}`

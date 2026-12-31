@@ -7,6 +7,8 @@
     "identities/identity-3.txt"
   ],
   "volume": "example-volume.hc",
+  "volume_label": "PIV VAULT",
+  "volume_icon": "assets/vault.ico",
   "veracrypt": "tools/windows/VeraCrypt.exe",
   "plugin": "tools/windows/age-plugin-yubikey.exe"
 }

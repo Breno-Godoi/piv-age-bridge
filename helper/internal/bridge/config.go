@@ -26,6 +26,8 @@ type Config struct {
 	KeyEnvelope   string   `json:"key_envelope"`
 	Identities    []string `json:"identities"`
 	Volume        string   `json:"volume,omitempty"`
+	VolumeLabel   string   `json:"volume_label,omitempty"`
+	VolumeIcon    string   `json:"volume_icon,omitempty"`
 	VeraCrypt     string   `json:"veracrypt,omitempty"`
 	Plugin        string   `json:"plugin,omitempty"`
 
@@ -84,7 +86,7 @@ func (config *Config) validate() error {
 		config.Plugin = "tools/" + runtime.GOOS + "/" + name
 	}
 	paths := append([]string{config.KeyEnvelope, config.Plugin}, config.Identities...)
-	for _, optional := range []string{config.Volume, config.VeraCrypt} {
+	for _, optional := range []string{config.Volume, config.VolumeIcon, config.VeraCrypt} {
 		if optional != "" {
 			paths = append(paths, optional)
 		}

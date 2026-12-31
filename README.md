@@ -40,6 +40,14 @@ The files in `integrations/veracrypt` provide the Windows launcher. Copy them to
 
 Runtime vaults, encrypted keyfiles, identity descriptors, personal files, and downloaded third-party binaries belong outside the source repository. The checked-in configuration uses generic filenames.
 
+### Mounted-drive appearance
+
+The optional `volume_label` setting names the mounted drive; the example uses `PIV VAULT`. Labels accept up to 11 ASCII letters, digits, spaces, underscores, or hyphens, beginning with a letter or digit, for compatibility with the FAT test volume. The optional `volume_icon` is a relative path to an ICO file. Copy `integrations/veracrypt/assets/vault.ico` to `assets/vault.ico` in the portable package when using the example configuration.
+
+The launcher keeps appearance files inside the mounted volume and uses an icon-only `autorun.inf`, with no launch commands. It preserves unrelated existing appearance files and makes no drive-icon registry changes. Windows policies and [VeraCrypt's reported custom-icon limitation](https://github.com/veracrypt/VeraCrypt/issues/1654) can prevent the icon appearing. The icon identifies the vault; a mounted volume is unlocked.
+
+The original safe icon is MIT licensed. Its SVG source and a deterministic Windows ICO renderer are included; run `scripts/New-VaultIcon.ps1` to regenerate the multi-resolution ICO.
+
 ## License
 
 Original connector code is licensed under the [MIT License](LICENSE). Upstream components retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES.md).

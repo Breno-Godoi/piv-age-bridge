@@ -130,6 +130,111 @@ function Wait-ForMountedVolume {
     throw 'VeraCrypt did not finish the requested drive operation within 30 seconds.'
 }
 
+function Set-VaultAppearance {
+    param([string]$Letter, [string]$Label, [string]$Icon)
+
+    $warnings = New-Object 'Collections.Generic.List[string]'
+    if (-not $Label -and -not $Icon) { return }
+    try {
+        if (-not (Test-OwnMountedVolume $Letter $volume)) {
+            throw 'The mounted drive changed before its appearance could be updated.'
+        }
+        $driveRoot = $Letter + ':\'
+        if ($Label) {
+            try {
+                $drive = New-Object IO.DriveInfo($driveRoot)
+                # The mount-option label can mask the on-disk label, so write
+                # the requested filesystem label even when the displayed one matches.
+                $drive.VolumeLabel = $Label
+            } catch {
+                $warnings.Add('The vault opened, but its filesystem label could not be updated.')
+            }
+        }
+        if ($Icon) {
+            $autorun = Join-Path $driveRoot 'autorun.inf'
+            $iconFile = Join-Path $driveRoot '.piv-age-bridge.ico'
+            $marker = '; Managed by PIV age bridge'
+            $existing = @()
+            $managed = $false
+            if (Test-Path -LiteralPath $autorun) {
+                $item = Get-Item -LiteralPath $autorun -Force
+                if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw 'The existing autorun entry was preserved.'
+                }
+                $existing = @(Get-Content -LiteralPath $autorun)
+                $managed = $existing -ccontains $marker
+                if (-not $managed) { throw 'The existing autorun.inf was preserved.' }
+            }
+            $sourceHash = (Get-FileHash -LiteralPath $Icon -Algorithm SHA256).Hash
+            $copyIcon = $true
+            if (Test-Path -LiteralPath $iconFile) {
+                $item = Get-Item -LiteralPath $iconFile -Force
+                if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw 'The existing icon entry was preserved.'
+                }
+                $currentHash = (Get-FileHash -LiteralPath $iconFile -Algorithm SHA256).Hash
+                $previousHash = @($existing | Where-Object { $_ -match '^; Icon SHA256: [A-Fa-f0-9]{64}$' })
+                if (-not $managed -or $previousHash.Count -ne 1 -or $currentHash -ine $previousHash[0].Substring(15)) {
+                    throw 'The existing icon file was preserved.'
+                }
+                $copyIcon = $currentHash -ine $sourceHash
+            }
+            $desired = @('[autorun]', $marker, ('; Icon SHA256: ' + $sourceHash), 'icon=.piv-age-bridge.ico')
+            $writeAutorun = ($existing -join "`n") -cne ($desired -join "`n")
+            # Windows rejects replacement of existing hidden/system files. Only
+            # update our owned files when needed, temporarily clearing those flags.
+            try {
+                $updates = @()
+                if ($copyIcon) { $updates += $iconFile }
+                if ($writeAutorun) { $updates += $autorun }
+                foreach ($file in $updates) {
+                    if (Test-Path -LiteralPath $file) {
+                        $item = Get-Item -LiteralPath $file -Force
+                        $item.Attributes = $item.Attributes -band (-bnot ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System))
+                    }
+                }
+                if ($copyIcon) { Copy-Item -LiteralPath $Icon -Destination $iconFile -Force }
+                if ($writeAutorun) { $desired | Set-Content -LiteralPath $autorun -Encoding ASCII -Force }
+            } finally {
+                foreach ($file in @($iconFile, $autorun)) {
+                    if (Test-Path -LiteralPath $file) {
+                        $item = Get-Item -LiteralPath $file -Force
+                        $item.Attributes = $item.Attributes -bor [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
+                    }
+                }
+            }
+        }
+        if (-not ('PivAgeBridge.ShellNotification' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace PivAgeBridge {
+    public static class ShellNotification {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern void SHChangeNotify(int change, uint flags, string item, IntPtr unused);
+        public static void RefreshDrive(string root) {
+            SHChangeNotify(0x2000, 0x0005, root, IntPtr.Zero);
+        }
+    }
+}
+'@
+        }
+        [PivAgeBridge.ShellNotification]::RefreshDrive($driveRoot)
+    } catch {
+        $warnings.Add('The vault opened, but its custom icon could not be applied. ' + $_.Exception.Message)
+    }
+    return $warnings.ToArray()
+}
+
+function Show-VaultFolder {
+    param([string]$Letter, [string[]]$Warnings)
+
+    Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ($Letter + ':\')
+    if ($Warnings.Count) {
+        [Windows.Forms.MessageBox]::Show(($Warnings -join [Environment]::NewLine), $title, 'OK', 'Warning') | Out-Null
+    }
+}
+
 $stateFile = Join-Path $root '.mount-state.json'
 $operationMutex = $null
 $mutexOwned = $false
@@ -166,7 +271,7 @@ try {
             -not (Test-OwnMountedVolume $state.letter $volume)) {
             throw 'The recorded drive no longer matches this vault. Open VeraCrypt to inspect mounted volumes.'
         }
-        $unmount = Start-Process -FilePath $veracrypt -ArgumentList ('/u {0} /q' -f $state.letter) -Wait -PassThru
+        $unmount = Start-Process -FilePath $veracrypt -ArgumentList ('/u {0} /q' -f $state.letter) -WindowStyle Normal -Wait -PassThru
         if ($unmount.ExitCode -ne 0) {
             throw 'The vault is still open. Close its files and Explorer windows, then click Lock again.'
         }
@@ -180,12 +285,39 @@ try {
         exit 0
     }
 
+    $volumeLabel = $null
+    $volumeIcon = $null
+    $appearanceWarnings = New-Object 'Collections.Generic.List[string]'
+    if ($config.PSObject.Properties.Name -contains 'volume_label') {
+        $candidate = [string]$config.volume_label
+        if ($candidate -cmatch '^[A-Za-z0-9][A-Za-z0-9 _-]{0,10}$') {
+            $volumeLabel = $candidate
+        } else {
+            $appearanceWarnings.Add('The volume label was skipped. Use 1 to 11 ASCII letters, digits, spaces, underscores or hyphens, starting with a letter or digit.')
+        }
+    }
+    if ($config.PSObject.Properties.Name -contains 'volume_icon') {
+        try {
+            $volumeIcon = Resolve-PackageFile ([string]$config.volume_icon)
+            if ([IO.Path]::GetExtension($volumeIcon) -ine '.ico') {
+                throw 'The configured volume icon must be an .ico file.'
+            }
+        } catch {
+            $volumeIcon = $null
+            $appearanceWarnings.Add('The configured volume icon was skipped. ' + $_.Exception.Message)
+        }
+    }
     if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
         $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
         $disk = Get-MountedDisk $state.letter
         if ($state.volume -ceq $volume -and $disk -and $state.serial -and $disk.VolumeSerialNumber -ceq $state.serial -and
             (Test-OwnMountedVolume $state.letter $volume)) {
-            Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ($state.letter + ':\')
+            $appearanceWarnings.AddRange([string[]]@(Set-VaultAppearance $state.letter $volumeLabel $volumeIcon))
+            if ($mutexOwned) {
+                $operationMutex.ReleaseMutex()
+                $mutexOwned = $false
+            }
+            Show-VaultFolder $state.letter $appearanceWarnings.ToArray()
             exit 0
         }
     }
@@ -193,14 +325,21 @@ try {
     $letter = @('X','Y','Z','W','V','U','T','S','R','Q','P','O','N','M','L','K','J','I','H','G','F','E') |
         Where-Object { ($_ + ':') -notin $used } | Select-Object -First 1
     if (-not $letter) { throw 'There is no available drive letter for the vault.' }
-    $mountArguments = '/v "{0}" /l {2} /tokenlib "{1}" /k token://slot/1/file/vault-key /tryemptypass y /c n /h n /e /q' -f $volume, $provider, $letter
-    $mount = Start-Process -FilePath $veracrypt -ArgumentList $mountArguments -WorkingDirectory (Split-Path -Parent $veracrypt) -Wait -PassThru
+    $mountArguments = '/v "{0}" /l {2} /tokenlib "{1}" /k token://slot/1/file/vault-key /tryemptypass y /c n /h n /q' -f $volume, $provider, $letter
+    if ($volumeLabel) { $mountArguments += ' /m "label=' + $volumeLabel + '"' }
+    $mount = Start-Process -FilePath $veracrypt -ArgumentList $mountArguments -WorkingDirectory (Split-Path -Parent $veracrypt) -WindowStyle Normal -Wait -PassThru
     if ($mount.ExitCode -ne 0) {
         throw 'Unlocking was cancelled or failed. Check that one enrolled YubiKey is connected and try again when ready.'
     }
     $disk = Wait-ForMountedVolume $letter $volume $true
     @{ volume = $volume; letter = $letter; serial = $disk.VolumeSerialNumber } |
         ConvertTo-Json | Set-Content -LiteralPath $stateFile -Encoding UTF8
+    $appearanceWarnings.AddRange([string[]]@(Set-VaultAppearance $letter $volumeLabel $volumeIcon))
+    if ($mutexOwned) {
+        $operationMutex.ReleaseMutex()
+        $mutexOwned = $false
+    }
+    Show-VaultFolder $letter $appearanceWarnings.ToArray()
 } catch {
     if ($mutexOwned) {
         $operationMutex.ReleaseMutex()
