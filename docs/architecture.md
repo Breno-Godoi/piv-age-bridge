@@ -1,11 +1,11 @@
 # Architecture
 
-The connector sits between a standard VeraCrypt container and existing age-compatible PIV credentials. The filesystem and encryption formats remain those of the upstream projects.
+The connector exposes an age-encrypted keyfile through a private PKCS#11 data object. It connects age-compatible PIV credentials with applications that consume such objects. VeraCrypt is the first application integration. The filesystem and encryption formats remain those of the upstream projects.
 
 ## Components
 
-1. The launcher locates its capsule directory and bundled tools, requests operating-system privileges when required, and starts VeraCrypt with a PKCS#11 module and keyfile URI.
-2. The PKCS#11 provider exposes one private, read-only data object named `capsule`. VeraCrypt requests a PIN through its own user interface and calls the provider's `C_Login` function.
+1. The launcher locates its bridge directory and bundled tools, requests operating-system privileges when required, and starts VeraCrypt with a PKCS#11 module and keyfile URI.
+2. The PKCS#11 provider exposes one private, read-only data object named `vault-key`. VeraCrypt requests a PIN through its own user interface and calls the provider's `C_Login` function.
 3. The provider starts the key helper using private pipes. The PIN is sent through standard input. Command-line arguments contain the configuration path and public identity selection.
 4. The helper uses the official age plugin client to decrypt an age envelope addressed to the enrolled YubiKeys. The selected YubiKey requires its configured PIV PIN and touch.
 5. The helper returns exactly 64 keyfile bytes. The authenticated provider supplies those bytes through `C_GetAttributeValue`. VeraCrypt mounts the ordinary volume and opens the system file manager.
@@ -15,7 +15,7 @@ The provider must reject mutation operations. Enrolling, resetting, deleting, or
 
 ## Portable layout
 
-The proposed runtime directory contains a generic `capsule.json`, the encrypted keyfile, public PIV identity descriptors, the container, the connector executables, and upstream portable tools. Paths are relative to that directory so moving the drive between computers does not depend on an original drive letter or user profile.
+The proposed runtime directory contains a generic `bridge.json`, the encrypted keyfile, public PIV identity descriptors, the optional container, the connector executables, and upstream portable tools. Paths are relative to that directory so moving the drive between computers does not depend on an original drive letter or user profile.
 
 Windows uses VeraCrypt's signed driver with administrator approval. Linux needs suitable filesystem support and PC/SC access. Operating-system compatibility must be tested explicitly. Source code, offline instructions, and a recoverable standard keyfile envelope support recovery if the launcher becomes unavailable.
 
@@ -31,3 +31,4 @@ Windows uses VeraCrypt's signed driver with administrator approval. Linux needs 
 ## Upstream adoption
 
 VeraCrypt's [security-token interface](https://veracrypt.io/en/Keyfiles%20in%20VeraCrypt.html) and [implementation](https://github.com/veracrypt/VeraCrypt/blob/master/src/Common/SecurityToken.cpp) supply the integration boundary. Any upstream proposal should include the tested behavior, component versions, threat model, and licensing review. Acceptance is a decision for the upstream maintainers.
+

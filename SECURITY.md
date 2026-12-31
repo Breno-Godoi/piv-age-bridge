@@ -15,3 +15,4 @@ Vault data, identity descriptors, recovery information, and executables require 
 ## Reporting a vulnerability
 
 Use the repository's private vulnerability reporting feature when available. Otherwise open an issue requesting a private reporting channel and include only a general description. Keep exploit details and sensitive material out of public reports until maintainers coordinate disclosure.
+

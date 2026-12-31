@@ -11,3 +11,4 @@ Hardware tests should explicitly record which YubiKey model and firmware were te
 Keep PINs, PUKs, recovery material, real identity descriptors, device serial numbers, personal filenames, and decrypted content out of issue reports and test fixtures. Use the private reporting process in SECURITY.md for security findings.
 
 Submissions are licensed under the project's MIT License unless the change clearly identifies separately licensed material. Preserve upstream notices whenever importing third-party code.
+

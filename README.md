@@ -1,8 +1,8 @@
-# Capsule PIV Unlock
+# PIV age bridge
 
-A portable connector that uses a YubiKey PIV credential to unlock a VeraCrypt file container and open its contents in the system file manager.
+A portable PKCS#11 connector for age-encrypted keyfiles protected by YubiKey PIV credentials. VeraCrypt is the first integration target. Other applications that consume private PKCS#11 data objects may be able to use the same interface after compatibility testing.
 
-The intended workflow is to connect an external drive, run the launcher, approve any required operating-system permission prompt, enter the YubiKey PIV PIN, and touch the key. Any enrolled recovery key should be able to open the same vault.
+For the VeraCrypt integration, the intended workflow is to connect an external drive, run the launcher, approve any required operating-system permission prompt, enter the YubiKey PIV PIN, and touch the key. Any enrolled recovery key should be able to open the same vault.
 
 **Project status — experimental implementation under development.** Hardware authentication, VeraCrypt mounting, cancellation, and recovery require end-to-end validation before a production release.
 
@@ -31,3 +31,4 @@ Runtime vaults, encrypted keyfiles, identity descriptors, personal files, and do
 ## License
 
 Original connector code is licensed under the [MIT License](LICENSE). Upstream components retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES.md).
+

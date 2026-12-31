@@ -6,7 +6,8 @@
     "identities/identity-2.txt",
     "identities/identity-3.txt"
   ],
-  "volume": "capsule.hc",
+  "volume": "example-volume.hc",
   "veracrypt": "tools/windows/VeraCrypt.exe",
   "plugin": "tools/windows/age-plugin-yubikey.exe"
 }
+

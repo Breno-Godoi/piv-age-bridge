@@ -9,10 +9,10 @@
 *.pfx
 *.p12
 *.key
-capsule.json
+bridge.json
 identity-*.txt
-capsule-key-*.txt
-capsule-recipient-*.txt
+bridge-key-*.txt
+bridge-recipient-*.txt
 *.exe
 *.dll
 *.so
@@ -27,3 +27,4 @@ capsule-recipient-*.txt
 !.env.example
 /.vscode/
 /.vs/
+
