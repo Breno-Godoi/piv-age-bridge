@@ -10,9 +10,10 @@ PINs and decrypted keyfiles are runtime secrets. The intended transport is proce
 
 Every unlock must use an enrolled PIV credential. Cancellation, missing hardware, helper failure, or invalid decrypted length must leave the provider unauthenticated. A failed PIN attempt must not trigger automatic retries.
 
+Provision supported PIV credentials with PIN policy `Always` and touch policy `Always` for the intended PIN-and-touch unlock flow. Authentication policy enforcement belongs to the YubiKey and the upstream plugin. This prototype relies on that provisioning and currently performs no independent runtime check of the credential's hardware policies. The connector supplies the entered PIN at most once per unlock attempt.
+
 Vault data, identity descriptors, recovery information, and executables require backups. Retaining three hardware keys helps with individual key loss. A separately secured independent recovery method can cover loss of all hardware keys.
 
 ## Reporting a vulnerability
 
 Use the repository's private vulnerability reporting feature when available. Otherwise open an issue requesting a private reporting channel and include only a general description. Keep exploit details and sensitive material out of public reports until maintainers coordinate disclosure.
-

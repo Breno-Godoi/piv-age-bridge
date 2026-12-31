@@ -1,8 +1,10 @@
 /.tools/
 /build/
+**/build/
 /dist/
 /runtime/
 /private/
+.mount-state.json
 *.hc
 *.age
 *.kdbx
@@ -25,6 +27,6 @@ bridge-recipient-*.txt
 .env
 .env.*
 !.env.example
+/helper/piv-age-helper
 /.vscode/
 /.vs/
-

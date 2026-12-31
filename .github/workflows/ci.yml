@@ -1,0 +1,38 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: helper/go.sum
+      - name: Test helper
+        working-directory: helper
+        run: go test ./...
+      - name: Vet helper
+        working-directory: helper
+        run: go vet ./...
+      - name: Build helper
+        working-directory: helper
+        run: go build -trimpath ./cmd/piv-age-helper
+      - name: Configure provider
+        run: cmake -S . -B build/native -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build provider
+        run: cmake --build build/native --config Release
+      - name: Test provider
+        run: ctest --test-dir build/native -C Release --output-on-failure

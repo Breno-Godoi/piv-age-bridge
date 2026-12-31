@@ -1,0 +1,3 @@
+LIBRARY piv-age-pkcs11
+EXPORTS
+    C_GetFunctionList

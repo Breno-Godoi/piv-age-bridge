@@ -10,4 +10,3 @@
   "veracrypt": "tools/windows/VeraCrypt.exe",
   "plugin": "tools/windows/age-plugin-yubikey.exe"
 }
-

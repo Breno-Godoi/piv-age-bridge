@@ -6,8 +6,8 @@ The connector exposes an age-encrypted keyfile through a private PKCS#11 data ob
 
 1. The launcher locates its bridge directory and bundled tools, requests operating-system privileges when required, and starts VeraCrypt with a PKCS#11 module and keyfile URI.
 2. The PKCS#11 provider exposes one private, read-only data object named `vault-key`. VeraCrypt requests a PIN through its own user interface and calls the provider's `C_Login` function.
-3. The provider starts the key helper using private pipes. The PIN is sent through standard input. Command-line arguments contain the configuration path and public identity selection.
-4. The helper uses the official age plugin client to decrypt an age envelope addressed to the enrolled YubiKeys. The selected YubiKey requires its configured PIV PIN and touch.
+3. The provider starts the key helper using private pipes and passes the configuration path as a command-line argument. The selected public identity and PIN are sent together as JSON through standard input.
+4. The helper uses the official age plugin client to decrypt an age envelope addressed to the enrolled YubiKeys. Supported provisioning uses PIV PIN policy `Always` and touch policy `Always`. The YubiKey and plugin enforce those configured policies.
 5. The helper returns exactly 64 keyfile bytes. The authenticated provider supplies those bytes through `C_GetAttributeValue`. VeraCrypt mounts the ordinary volume and opens the system file manager.
 6. Locking unmounts the volume. Closing the token session clears the provider's retained keyfile buffer.
 
@@ -31,4 +31,3 @@ Windows uses VeraCrypt's signed driver with administrator approval. Linux needs 
 ## Upstream adoption
 
 VeraCrypt's [security-token interface](https://veracrypt.io/en/Keyfiles%20in%20VeraCrypt.html) and [implementation](https://github.com/veracrypt/VeraCrypt/blob/master/src/Common/SecurityToken.cpp) supply the integration boundary. Any upstream proposal should include the tested behavior, component versions, threat model, and licensing review. Acceptance is a decision for the upstream maintainers.
-
