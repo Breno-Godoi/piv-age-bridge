@@ -4,7 +4,7 @@ A portable PKCS#11 connector for age-encrypted keyfiles protected by YubiKey PIV
 
 For the VeraCrypt integration, the intended workflow is to connect an external drive, run the launcher, approve any required operating-system permission prompt, enter the YubiKey PIV PIN, and touch the key. Any enrolled recovery key should be able to open the same vault.
 
-**Project status — experimental prototype.** The helper and provider have synthetic tests. Hardware authentication, VeraCrypt mounting, cancellation, and recovery require end-to-end validation before a production release.
+**Project status — experimental prototype.** The Windows integration has created, opened, written to, locked, and reopened a disposable VeraCrypt container. Three independently enrolled YubiKeys have opened the same test volume. Windows and Linux CI pass helper and provider tests. Clean replacement-computer use, Linux hardware mounting, failure handling, and manual recovery still require validation before a production release. See the [validation record](docs/validation.md).
 
 ## How it works
 
@@ -30,13 +30,13 @@ On Windows with a C++ build environment and Go available, run `scripts/build.ps1
 
 On Linux, build and test the helper from `helper` with `go test ./...` and `go build ./cmd/piv-age-helper`. Configure the provider from the repository root with `cmake -S . -B build/native -DBUILD_TESTING=ON`, then build with `cmake --build build/native` and test with `ctest --test-dir build/native --output-on-failure`.
 
-See [the architecture](docs/architecture.md), [contribution guide](CONTRIBUTING.md), [security scope](SECURITY.md), and [manual recovery](docs/recovery.md).
+See [the architecture](docs/architecture.md), [contribution guide](CONTRIBUTING.md), [security scope](SECURITY.md), [manual recovery](docs/recovery.md), and [validation record](docs/validation.md).
 
 ## VeraCrypt prototype
 
 The files in `integrations/veracrypt` provide the Windows launcher. Copy them to the portable package root next to `bridge.json`. Keep `piv-age-helper.exe` and `piv-age-pkcs11.dll` together in `bin`. Add the verified upstream executables under `tools/windows` and the PIV identity descriptors under `identities`. Start with a small disposable container and the configuration in `examples/bridge.example.json`.
 
-`Unlock.cmd` invokes VeraCrypt's native PIN interface and opens the mounted volume in Explorer. `Lock.cmd` unmounts the drive recorded by that launcher after checking its path and volume serial number. The launcher's process execution-policy option applies only to that PowerShell process. The integration still needs end-to-end hardware validation.
+`Unlock.cmd` invokes VeraCrypt's native PIN interface and opens the mounted volume in Explorer. `Lock.cmd` unmounts the drive recorded by that launcher after checking its path and volume serial number. The launcher's process execution-policy option applies only to that PowerShell process. The [validation record](docs/validation.md) describes the tested behavior and remaining compatibility work.
 
 Runtime vaults, encrypted keyfiles, identity descriptors, personal files, and downloaded third-party binaries belong outside the source repository. The checked-in configuration uses generic filenames.
 
