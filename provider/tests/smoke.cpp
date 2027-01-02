@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <cstring>
 #include <string>
+#include <functional>
+#include <thread>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -114,6 +116,7 @@ void test_lifecycle(Fixture& fixture) {
     expect(functions->C_GetTokenInfo(1, &token), CKR_OK, "Read token ABI structure");
     check(std::memcmp(token.label, "Test PIV key", 12) == 0, "Token PIN label identifies selected helper identity");
     check((token.flags & (CKF_WRITE_PROTECTED | CKF_LOGIN_REQUIRED)) == (CKF_WRITE_PROTECTED | CKF_LOGIN_REQUIRED), "Token flags");
+    check(!(token.flags & CKF_PROTECTED_AUTHENTICATION_PATH), "Legacy native-PIN mode remains available");
     CK_SESSION_HANDLE invalid = 0;
     expect(functions->C_OpenSession(1, CKF_SERIAL_SESSION | CKF_RW_SESSION, nullptr, nullptr, &invalid), CKR_TOKEN_WRITE_PROTECTED, "Writable session rejected");
 
@@ -200,6 +203,85 @@ void test_identity_swap(Fixture& fixture) {
     expect(functions->C_Finalize(nullptr), CKR_OK, "Finalize identity-selection fixture");
 }
 
+#ifdef _WIN32
+class PinWindow {
+public:
+    PinWindow(const std::string& response, std::function<void()> before_response = {}) {
+        static unsigned sequence = 0;
+        const auto name = L"piv-age-provider-test-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(++sequence);
+        const auto path = L"\\\\.\\pipe\\" + name;
+        pipe_ = CreateNamedPipeW(path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            1, 16384, 16384, 0, nullptr);
+        check(pipe_ != INVALID_HANDLE_VALUE, "Create synthetic PIN window pipe");
+        check(SetEnvironmentVariableW(L"PIV_AGE_BRIDGE_PIN_PIPE", name.c_str()), "Set synthetic PIN channel");
+        const auto pid = std::to_wstring(GetCurrentProcessId());
+        check(SetEnvironmentVariableW(L"PIV_AGE_BRIDGE_UI_PID", pid.c_str()), "Set synthetic PIN window PID");
+        thread_ = std::thread([this, response, before_response] {
+            if (!ConnectNamedPipe(pipe_, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) { return; }
+            char buffer[512];
+            DWORD received = 0;
+            std::string request;
+            while (ReadFile(pipe_, buffer, sizeof(buffer), &received, nullptr) && received) {
+                request.append(buffer, received);
+                if (request.find('\n') != std::string::npos || request.size() > 8192) { break; }
+            }
+            request_matched_ = request.find("\"identity\":\"fixture.identity\"") != std::string::npos &&
+                request.find("\"label\":\"Test PIV key\"") != std::string::npos;
+            if (before_response) { before_response(); }
+            DWORD sent = 0;
+            WriteFile(pipe_, response.data(), static_cast<DWORD>(response.size()), &sent, nullptr);
+            FlushFileBuffers(pipe_);
+            DisconnectNamedPipe(pipe_);
+        });
+    }
+
+    ~PinWindow() {
+        if (thread_.joinable()) { thread_.join(); }
+        CloseHandle(pipe_);
+        SetEnvironmentVariableW(L"PIV_AGE_BRIDGE_PIN_PIPE", nullptr);
+        SetEnvironmentVariableW(L"PIV_AGE_BRIDGE_UI_PID", nullptr);
+    }
+
+    void finish() {
+        if (thread_.joinable()) { thread_.join(); }
+        check(request_matched_, "PIN prompt identifies the pinned session key");
+    }
+
+private:
+    HANDLE pipe_ = INVALID_HANDLE_VALUE;
+    std::thread thread_;
+    bool request_matched_ = false;
+};
+
+void test_protected_authentication(Fixture& fixture) {
+    auto* functions = fixture.functions;
+    for (const auto* operation : {"success", "cancel", "swap"}) {
+        fixture.mode("ready");
+        const bool cancel = std::strcmp(operation, "cancel") == 0;
+        const bool swap = std::strcmp(operation, "swap") == 0;
+        const std::string response = cancel ? "{\"version\":1,\"cancel\":true}\n" : "{\"version\":1,\"pin\":\"test-pin\"}\n";
+        PinWindow window(response, swap ? std::function<void()>([&] { fixture.mode("swapped"); }) : std::function<void()>());
+        expect(functions->C_Initialize(nullptr), CKR_OK, "Initialize protected-authentication mode");
+        const auto handle = open(functions);
+        CK_TOKEN_INFO token{};
+        expect(functions->C_GetTokenInfo(1, &token), CKR_OK, "Read protected token flags");
+        check(token.flags & CKF_PROTECTED_AUTHENTICATION_PATH, "Protected channel suppresses a second native PIN prompt");
+        unsigned char unwanted[] = "test-pin";
+        expect(functions->C_Login(handle, CKU_USER, unwanted, sizeof(unwanted) - 1), CKR_ARGUMENTS_BAD, "Configured protected channel requires a null PIN");
+        const CK_RV expected = cancel ? CKR_FUNCTION_CANCELED : (swap ? CKR_DEVICE_REMOVED : CKR_OK);
+        expect(functions->C_Login(handle, CKU_USER, nullptr, 0), expected, "Authenticate, cancel, or reject a post-PIN key swap");
+        window.finish();
+        CK_ATTRIBUTE value{CKA_VALUE, nullptr, 0};
+        expect(functions->C_GetAttributeValue(handle, 1, &value, 1), cancel || swap ? CKR_USER_NOT_LOGGED_IN : CKR_OK, "Only successful channel authentication exposes keyfile");
+        expect(functions->C_Finalize(nullptr), CKR_OK, "Finalize protected-authentication mode");
+    }
+    SetEnvironmentVariableW(L"PIV_AGE_BRIDGE_PIN_PIPE", L"configured-without-ui-pid");
+    expect(functions->C_Initialize(nullptr), CKR_DEVICE_ERROR, "Partial channel configuration fails closed");
+    SetEnvironmentVariableW(L"PIV_AGE_BRIDGE_PIN_PIPE", nullptr);
+}
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -215,6 +297,9 @@ int main(int argc, char** argv) {
         test_lifecycle(fixture);
         test_bad_outputs(fixture);
         test_identity_swap(fixture);
+#ifdef _WIN32
+        test_protected_authentication(fixture);
+#endif
         std::cout << "Provider ABI, helper boundaries, authentication and cleanup tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

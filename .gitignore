@@ -30,3 +30,5 @@ bridge-recipient-*.txt
 /helper/piv-age-helper
 /.vscode/
 /.vs/
+**/bin/
+**/obj/

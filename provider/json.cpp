@@ -10,9 +10,38 @@
 namespace bridge {
 namespace {
 
+struct WipeText {
+    std::string& value;
+    bool active = true;
+    ~WipeText() { if (active) { wipe(value.data(), value.size()); } }
+};
+
+void validate_utf8(std::string_view text) {
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        const auto first = static_cast<unsigned char>(text[index]);
+        if (first < 0x80) { continue; }
+        unsigned count = 0;
+        if (first >= 0xc2 && first <= 0xdf) { count = 1; }
+        else if (first >= 0xe0 && first <= 0xef) { count = 2; }
+        else if (first >= 0xf0 && first <= 0xf4) { count = 3; }
+        else { throw std::runtime_error("Invalid JSON UTF-8"); }
+        if (count > text.size() - index - 1) { throw std::runtime_error("Invalid JSON UTF-8"); }
+        const auto second = static_cast<unsigned char>(text[index + 1]);
+        if ((first == 0xe0 && second < 0xa0) || (first == 0xed && second >= 0xa0) ||
+            (first == 0xf0 && second < 0x90) || (first == 0xf4 && second >= 0x90)) {
+            throw std::runtime_error("Invalid JSON UTF-8");
+        }
+        for (unsigned part = 0; part < count; ++part) {
+            if ((static_cast<unsigned char>(text[++index]) & 0xc0) != 0x80) {
+                throw std::runtime_error("Invalid JSON UTF-8");
+            }
+        }
+    }
+}
+
 class ProbeParser {
 public:
-    explicit ProbeParser(std::string_view text) : text_(text) {}
+    explicit ProbeParser(std::string_view text) : text_(text) { validate_utf8(text_); }
 
     Probe parse() {
         Probe probe;
@@ -50,6 +79,39 @@ public:
         }
         if (probe.available && probe.identity.empty()) { fail(); }
         return probe;
+    }
+
+    PinReply parse_pin() {
+        PinReply reply;
+        bool found_version = false;
+        bool found_pin = false;
+        bool found_cancel = false;
+        expect('{');
+        bool first = true;
+        while (!consume('}')) {
+            if (!first) { expect(','); }
+            first = false;
+            const auto name = string();
+            expect(':');
+            if (name == "version") {
+                if (found_version || !consume('1')) { fail(); }
+                found_version = true;
+            } else if (name == "pin") {
+                if (found_pin) { fail(); }
+                found_pin = true;
+                auto value = string();
+                WipeText clear{value};
+                if (value.empty() || value.size() > 128 || value.find('\0') != std::string::npos) { fail(); }
+                reply.pin.assign(value.begin(), value.end());
+            } else if (name == "cancel") {
+                if (found_cancel || !boolean()) { fail(); }
+                found_cancel = true;
+                reply.cancelled = true;
+            } else { fail(); }
+        }
+        whitespace();
+        if (position_ != text_.size() || !found_version || found_pin == found_cancel) { fail(); }
+        return reply;
     }
 
 private:
@@ -114,9 +176,12 @@ private:
     std::string string() {
         expect('"');
         std::string result;
+        // Reserve before receiving secret bytes; malformed PIN strings are also wiped.
+        result.reserve(text_.size());
+        WipeText clear{result};
         while (position_ < text_.size()) {
             const unsigned char character = static_cast<unsigned char>(text_[position_++]);
-            if (character == '"') { return result; }
+            if (character == '"') { clear.active = false; return result; }
             if (character < 0x20) { fail(); }
             if (character != '\\') { result.push_back(static_cast<char>(character)); continue; }
             if (position_ == text_.size()) { fail(); }
@@ -185,6 +250,23 @@ std::string unlock_request(const unsigned char* pin, std::size_t length, const s
     append_json_string(request, reinterpret_cast<const unsigned char*>(identity.data()), identity.size());
     request.append("}\n");
     return request;
+}
+
+std::string pin_prompt_request(const std::string& identity, const std::string& label) {
+    if (identity.empty() || identity.size() > 1024 || label.size() > 256) {
+        throw std::runtime_error("Invalid PIN request metadata");
+    }
+    std::string request = "{\"version\":1,\"identity\":";
+    append_json_string(request, reinterpret_cast<const unsigned char*>(identity.data()), identity.size());
+    request.append(",\"label\":");
+    append_json_string(request, reinterpret_cast<const unsigned char*>(label.data()), label.size());
+    request.append("}\n");
+    return request;
+}
+
+PinReply parse_pin_reply(const std::vector<unsigned char>& bytes) {
+    if (bytes.empty() || bytes.size() > 8192) { throw std::runtime_error("Invalid PIN response size"); }
+    return ProbeParser(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())).parse_pin();
 }
 
 } // namespace bridge

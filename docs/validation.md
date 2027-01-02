@@ -27,6 +27,19 @@ The launcher explicitly requests normal VeraCrypt window visibility so its nativ
 
 ## Automated builds and tests
 
+### Desktop authentication channel
+
+The Windows desktop app publishes as a self-contained .NET 10 application. Local
+synthetic checks cover path confinement, bounded messages, cancellation, PIN-buffer
+cleanup, expected child PID/identity binding, and rejection of unrelated clients.
+A manual same-user elevated synthetic client also connected successfully to the
+unelevated PIN server. These checks use a fixed non-device test value and do not
+contact a YubiKey or invoke VeraCrypt.
+
+The desktop workflow has separate validation from the historical command launchers.
+Native provider/bootstrap CI, real GUI PIN/touch/mount behavior, and replacement-PC
+use must each be checked before claiming that workflow works.
+
 The [initial implementation run](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/52877013120) passed on fresh Windows and Ubuntu runners for commit `80a3b4e`. The [launcher completion update](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/52877356980) also passed both jobs for commit `efc099b`.
 
 Each job ran helper tests, `go vet`, helper compilation, provider configuration, provider compilation, and provider tests. The tests exercise path confinement, authenticated key length, malformed inputs, deterministic key selection, PIN retry prevention, immutable token behavior, session cleanup, and helper timeouts using synthetic fixtures.

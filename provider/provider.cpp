@@ -38,6 +38,7 @@ struct State {
     std::array<unsigned char, key_size> key{};
     std::filesystem::path config;
     std::filesystem::path helper;
+    bridge::PinChannel pin_channel;
     bridge::Probe probe;
     std::chrono::steady_clock::time_point probe_time{};
 
@@ -110,6 +111,7 @@ CK_RV initialize(CK_VOID_PTR arguments) {
             if (options->flags & CKF_LIBRARY_CANT_CREATE_OS_THREADS) { return CKR_NEED_TO_CREATE_THREADS; }
         }
         state.config = bridge::configured_bridge();
+        state.pin_channel = bridge::configured_pin_channel();
 #ifdef _WIN32
         state.helper = bridge::module_directory() / L"piv-age-helper.exe";
 #else
@@ -135,6 +137,7 @@ CK_RV finalize(CK_VOID_PTR reserved) {
         state.probe = {};
         state.config.clear();
         state.helper.clear();
+        state.pin_channel = {};
         state.initialized = false;
         return CKR_OK;
     });
@@ -196,6 +199,7 @@ CK_RV get_token_info(CK_SLOT_ID slot, CK_TOKEN_INFO_PTR information) {
         std::memset(information->utcTime, ' ', sizeof(information->utcTime));
         information->flags = CKF_WRITE_PROTECTED | CKF_LOGIN_REQUIRED |
                              CKF_USER_PIN_INITIALIZED | CKF_TOKEN_INITIALIZED;
+        if (state.pin_channel.enabled()) { information->flags |= CKF_PROTECTED_AUTHENTICATION_PATH; }
         information->ulMaxSessionCount = max_sessions;
         information->ulSessionCount = static_cast<CK_ULONG>(state.sessions.size());
         information->ulMaxRwSessionCount = 0;
@@ -293,12 +297,25 @@ CK_RV login(CK_SESSION_HANDLE handle, CK_USER_TYPE user, CK_UTF8CHAR_PTR pin, CK
         if (status != CKR_OK) { return status; }
         if (user != CKU_USER) { return CKR_USER_TYPE_INVALID; }
         if (state.authenticated) { return CKR_USER_ALREADY_LOGGED_IN; }
-        if (!pin) { return CKR_ARGUMENTS_BAD; }
-        if (!length || length > 128) { return CKR_PIN_LEN_RANGE; }
+        if (state.pin_channel.enabled()) {
+            if (pin || length) { return CKR_ARGUMENTS_BAD; }
+        } else {
+            if (!pin) { return CKR_ARGUMENTS_BAD; }
+            if (!length || length > 128) { return CKR_PIN_LEN_RANGE; }
+        }
         if (!state.present(true)) { return CKR_TOKEN_NOT_PRESENT; }
         const auto& identity = state.sessions.at(handle).identity;
         if (state.probe.identity != identity) { return CKR_DEVICE_REMOVED; }
-        auto request = bridge::unlock_request(pin, length, identity);
+        std::string request;
+        if (state.pin_channel.enabled()) {
+            auto reply = bridge::request_pin(state.pin_channel, identity, state.sessions.at(handle).label);
+            if (reply.cancelled) { return CKR_FUNCTION_CANCELED; }
+            // A key may be swapped while the user is typing. Never submit the
+            // PIN until this session's selected identity has been checked again.
+            if (!state.present(true)) { return CKR_TOKEN_NOT_PRESENT; }
+            if (state.probe.identity != identity) { return CKR_DEVICE_REMOVED; }
+            request = bridge::unlock_request(reply.pin.data(), reply.pin.size(), identity);
+        } else { request = bridge::unlock_request(pin, length, identity); }
         auto response = bridge::run_helper(state.helper, state.config, "unlock", std::move(request),
                                            key_size, std::chrono::seconds(120));
         if (response.exit_code != 0 || response.timed_out || response.overflow || response.output.size() != key_size) {

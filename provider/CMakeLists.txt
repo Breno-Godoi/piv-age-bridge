@@ -7,7 +7,7 @@ endif()
 
 find_package(Threads REQUIRED)
 
-add_library(piv-age-pkcs11 SHARED provider.cpp helper_process.cpp json.cpp)
+add_library(piv-age-pkcs11 SHARED provider.cpp helper_process.cpp json.cpp pin_channel.cpp)
 if(WIN32)
     target_sources(piv-age-pkcs11 PRIVATE provider.def)
 endif()

@@ -24,7 +24,7 @@ if ($CxxExecutable) {
     $source = Join-Path $root 'provider'
     $args = @('-std=c++20', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-shared', '-static',
         (Join-Path $source 'provider.cpp'), (Join-Path $source 'helper_process.cpp'),
-        (Join-Path $source 'json.cpp'), (Join-Path $source 'provider.def'),
+        (Join-Path $source 'json.cpp'), (Join-Path $source 'pin_channel.cpp'), (Join-Path $source 'provider.def'),
         '-o', (Join-Path $output 'piv-age-pkcs11.dll'))
     & $CxxExecutable @args
     if ($LASTEXITCODE -ne 0) { throw 'PKCS#11 provider compilation failed.' }
