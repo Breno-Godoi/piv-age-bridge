@@ -33,12 +33,17 @@ The Windows desktop app publishes as a self-contained .NET 10 application. Local
 synthetic checks cover path confinement, bounded messages, cancellation, PIN-buffer
 cleanup, expected child PID/identity binding, and rejection of unrelated clients.
 A manual same-user elevated synthetic client also connected successfully to the
-unelevated PIN server. These checks use a fixed non-device test value and do not
-contact a YubiKey or invoke VeraCrypt.
+unelevated PIN server. The separate real broker handshake passed its PID,
+executable, session, and owner checks before rejecting a deliberately unsupported
+request. These checks use a fixed non-device test value and do not contact a
+YubiKey or invoke VeraCrypt.
 
 The desktop workflow has separate validation from the historical command launchers.
-Native provider/bootstrap CI, real GUI PIN/touch/mount behavior, and replacement-PC
-use must each be checked before claiming that workflow works.
+The [desktop implementation run](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/53244056070)
+passed on Windows and Ubuntu for revision `728a428`. Windows built the native root
+launcher/provider, passed all three provider test groups, published the desktop app,
+and passed ten desktop self-test groups. Real GUI PIN/touch/mount behavior and
+replacement-PC use remain separate checks.
 
 The [initial implementation run](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/52877013120) passed on fresh Windows and Ubuntu runners for commit `80a3b4e`. The [launcher completion update](https://github.com/Breno-Godoi/piv-age-bridge/actions/runs/52877356980) also passed both jobs for commit `efc099b`.
 
