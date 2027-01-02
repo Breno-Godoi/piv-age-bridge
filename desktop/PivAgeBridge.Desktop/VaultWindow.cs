@@ -146,8 +146,8 @@ internal sealed class VaultWindow : Form
         var capacityLabel = MakeLabel("New vault size (GiB)", Ink);
         capacityLabel.Margin = new Padding(0, 8, 10, 0);
         _setup.Controls.Add(capacityLabel);
-        _capacity.Minimum = 1;
-        _capacity.Maximum = 16384;
+        _capacity.Minimum = 64;
+        _capacity.Maximum = 8192;
         _capacity.Value = 500;
         _capacity.Width = 85;
         _capacity.AccessibleName = "New vault capacity in GiB";
