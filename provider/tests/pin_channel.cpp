@@ -52,7 +52,7 @@ public:
     bool identification = false;
     std::string received;
 
-    Server(std::string response, DWORD pause = 0) {
+    Server(std::string response, DWORD pause = 0, bool allow_early_disconnect = false) {
         static unsigned sequence = 0;
         name = "piv-age-channel-test-" + std::to_string(GetCurrentProcessId()) + "-" +
             std::to_string(GetTickCount64()) + "-" + std::to_string(++sequence);
@@ -61,10 +61,16 @@ public:
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             1, 16384, 16384, 0, nullptr);
         check(pipe_ != INVALID_HANDLE_VALUE, "Create synthetic local pipe");
-        thread_ = std::thread([this, response = std::move(response), pause] {
+        thread_ = std::thread([this, response = std::move(response), pause, allow_early_disconnect] {
             try {
-                if (!ConnectNamedPipe(pipe_, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) {
-                    throw std::runtime_error("Connect synthetic local pipe");
+                if (!ConnectNamedPipe(pipe_, nullptr)) {
+                    const DWORD error = GetLastError();
+                    // A client that rejects our PID can close before this
+                    // thread reaches ConnectNamedPipe. No request was sent.
+                    if (error == ERROR_NO_DATA && allow_early_disconnect) { DisconnectNamedPipe(pipe_); return; }
+                    if (error != ERROR_PIPE_CONNECTED) {
+                        throw std::runtime_error("Connect synthetic local pipe: Windows error " + std::to_string(error));
+                    }
                 }
                 char buffer[256];
                 DWORD count = 0;
@@ -146,7 +152,7 @@ int main() {
             check(reply.cancelled && reply.pin.empty(), "Cancel without a PIN");
         }
         {
-            Server server("");
+            Server server("", 0, true);
             auto channel = server.channel();
             ++channel.server_pid;
             reject_request(channel);
